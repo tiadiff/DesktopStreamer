@@ -1,0 +1,16 @@
+<Window x:Class="DesktopStreamer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:DesktopStreamer"
+        mc:Ignorable="d"
+        Title="Desktop Streamer" Height="250" Width="400" WindowStartupLocation="CenterScreen">
+    <StackPanel Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock x:Name="StatusText" Text="Streamer is stopped." FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+        
+        <Button x:Name="ToggleStreamButton" Content="Start Streaming" Width="200" Height="50" FontSize="18" Click="ToggleStreamButton_Click"/>
+        
+        <TextBlock x:Name="InstructionsText" Text="" FontSize="14" HorizontalAlignment="Center" Margin="0,20,0,0" Foreground="Blue"/>
+    </StackPanel>
+</Window>

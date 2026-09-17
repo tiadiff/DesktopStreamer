@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Desktop Streamer</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Streamer">
+    
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: black;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: white;
+        }
+
+        #streamContainer {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #stream {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            transition: opacity 0.3s ease;
+        }
+
+        #overlay h1 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            text-align: center;
+            background: -webkit-linear-gradient(45deg, #00C9FF 0%, #92FE9D 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        #overlay p {
+            font-size: 1rem;
+            opacity: 0.8;
+            margin-bottom: 40px;
+            text-align: center;
+        }
+
+        #unmuteBtn {
+            padding: 16px 40px;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0));
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            border-radius: 30px;
+            color: white;
+            font-size: 1.2rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        #unmuteBtn:active {
+            transform: scale(0.95);
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        #loading {
+            position: absolute;
+            font-size: 1.2rem;
+            opacity: 0.7;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body>
+    <div id="loading">Connecting to stream...</div>
+    
+    <div id="overlay">
+        <h1>Desktop Streamer</h1>
+        <p>Ready to receive video and audio</p>
+        <button id="unmuteBtn">Start Experience</button>
+    </div>
+
+    <div id="streamContainer">
+        <!-- Using a random query parameter to prevent caching -->
+        <img id="stream" src="/stream?t=1" onload="document.getElementById('loading').style.display='none';" onerror="handleError()" alt="Desktop Stream">
+    </div>
+
+    <script>
+        // Register service worker for PWA
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js')
+                .then(reg => console.log('Service Worker registered', reg))
+                .catch(err => console.error('Service Worker registration failed', err));
+        }
+
+        function handleError() {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('loading').innerText = 'Stream disconnected. Retrying...';
+            setTimeout(() => {
+                const img = document.getElementById('stream');
+                img.src = '/stream?t=' + new Date().getTime();
+            }, 2000);
+        }
+
+        // --- Audio Streaming via WebSocket & Web Audio API ---
+        let audioCtx;
+        let ws;
+        let nextStartTime = 0;
+        let audioFormat = null;
+        let isMuted = true;
+
+        document.getElementById('unmuteBtn').addEventListener('click', function() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+                connectWebSocket();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            isMuted = false;
+            
+            // Fade out the overlay
+            const overlay = document.getElementById('overlay');
+            overlay.style.opacity = '0';
+            setTimeout(() => overlay.style.display = 'none', 300);
+        });
+
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/audio`;
+            ws = new WebSocket(wsUrl);
+            ws.binaryType = 'arraybuffer';
+
+            ws.onmessage = (event) => {
+                if (typeof event.data === 'string') {
+                    audioFormat = JSON.parse(event.data);
+                    return;
+                }
+
+                if (!audioFormat || isMuted) return;
+
+                let floatArray;
+                if (audioFormat.bitsPerSample === 16) {
+                    const intArray = new Int16Array(event.data);
+                    floatArray = new Float32Array(intArray.length);
+                    for (let i = 0; i < intArray.length; i++) {
+                        floatArray[i] = intArray[i] / 32768.0;
+                    }
+                } else {
+                    floatArray = new Float32Array(event.data);
+                }
+
+                const frameCount = floatArray.length / audioFormat.channels;
+                const audioBuffer = audioCtx.createBuffer(audioFormat.channels, frameCount, audioFormat.sampleRate);
+                
+                for (let channel = 0; channel < audioFormat.channels; channel++) {
+                    const nowBuffering = audioBuffer.getChannelData(channel);
+                    for (let i = 0; i < frameCount; i++) {
+                        nowBuffering[i] = floatArray[i * audioFormat.channels + channel];
+                    }
+                }
+
+                const source = audioCtx.createBufferSource();
+                source.buffer = audioBuffer;
+                source.connect(audioCtx.destination);
+                
+                if (nextStartTime < audioCtx.currentTime) {
+                    nextStartTime = audioCtx.currentTime + 0.05;
+                }
+                
+                source.start(nextStartTime);
+                nextStartTime += audioBuffer.duration;
+            };
+
+            ws.onclose = () => {
+                setTimeout(connectWebSocket, 2000);
+            };
+        }
+    </script>
+</body>
+</html>
