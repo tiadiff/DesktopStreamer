@@ -22,40 +22,41 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _webServer = new WebServer();
+        this.Loaded += MainWindow_Loaded;
         this.Closed += MainWindow_Closed;
     }
 
-    private async void ToggleStreamButton_Click(object sender, RoutedEventArgs e)
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        ToggleStreamButton.IsEnabled = false;
-
-        if (_webServer.IsRunning)
+        try
         {
-            StatusText.Text = "Stopping server...";
-            await _webServer.StopAsync();
-            StatusText.Text = "Streamer is stopped.";
+            StatusText.Text = "Starting server...";
+            await _webServer.StartAsync();
+            StatusText.Text = "Server ready. Stream is inactive.";
+            InstructionsText.Text = $"Open this URL on your iPhone:\nhttp://{_webServer.LocalIpAddress}:{_webServer.Port}";
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show($"Failed to start server: {ex.Message}");
+            StatusText.Text = "Server failed to start.";
+            ToggleStreamButton.IsEnabled = false;
+        }
+    }
+
+    private void ToggleStreamButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_webServer.IsStreaming)
+        {
+            _webServer.IsStreaming = false;
+            StatusText.Text = "Server ready. Stream is inactive.";
             ToggleStreamButton.Content = "Start Streaming";
-            InstructionsText.Text = "";
         }
         else
         {
-            StatusText.Text = "Starting server...";
-            try
-            {
-                await _webServer.StartAsync();
-                StatusText.Text = "Streamer is running.";
-                ToggleStreamButton.Content = "Stop Streaming";
-                InstructionsText.Text = $"Open this URL on your iPhone:\nhttp://{_webServer.LocalIpAddress}:{_webServer.Port}";
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"Failed to start server: {ex.Message}");
-                StatusText.Text = "Streamer is stopped.";
-                ToggleStreamButton.Content = "Start Streaming";
-            }
+            _webServer.IsStreaming = true;
+            StatusText.Text = "Streamer is running.";
+            ToggleStreamButton.Content = "Stop Streaming";
         }
-
-        ToggleStreamButton.IsEnabled = true;
     }
 
     private async void MainWindow_Closed(object? sender, EventArgs e)

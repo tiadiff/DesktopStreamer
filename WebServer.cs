@@ -20,6 +20,8 @@ public class WebServer
     public string LocalIpAddress { get; private set; } = "127.0.0.1";
     public int Port { get; private set; } = 5000;
 
+    public bool IsStreaming { get; set; } = false;
+
     public async Task StartAsync()
     {
         LocalIpAddress = GetLocalIPAddress();
@@ -50,12 +52,24 @@ public class WebServer
         _app.UseDefaultFiles();
         _app.UseStaticFiles();
 
+        _app.MapGet("/status", () =>
+        {
+            return Results.Ok(new { isStreaming = IsStreaming });
+        });
+
         _app.MapGet("/stream", async (HttpContext context, ScreenCaptureService captureService) =>
         {
+            if (!IsStreaming)
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                await context.Response.WriteAsync("Stream is inactive.");
+                return;
+            }
+
             context.Response.Headers.Append("Content-Type", "multipart/x-mixed-replace; boundary=frame");
             var cancellationToken = context.RequestAborted;
 
-            while (!cancellationToken.IsCancellationRequested)
+            while (!cancellationToken.IsCancellationRequested && IsStreaming)
             {
                 try
                 {
@@ -86,6 +100,12 @@ public class WebServer
 
         _app.MapGet("/audio", async (HttpContext context, AudioCaptureService audioService) =>
         {
+            if (!IsStreaming)
+            {
+                context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+            }
+
             if (context.WebSockets.IsWebSocketRequest)
             {
                 using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
@@ -101,7 +121,7 @@ public class WebServer
                 {
                     try
                     {
-                        if (webSocket.State == System.Net.WebSockets.WebSocketState.Open)
+                        if (webSocket.State == System.Net.WebSockets.WebSocketState.Open && IsStreaming)
                         {
                             webSocket.SendAsync(new ArraySegment<byte>(e), System.Net.WebSockets.WebSocketMessageType.Binary, true, CancellationToken.None).GetAwaiter().GetResult();
                         }
@@ -119,7 +139,7 @@ public class WebServer
                 {
                     // Keep the socket open until client disconnects
                     var buffer = new byte[1024];
-                    while (webSocket.State == System.Net.WebSockets.WebSocketState.Open && !cancellationToken.IsCancellationRequested)
+                    while (webSocket.State == System.Net.WebSockets.WebSocketState.Open && !cancellationToken.IsCancellationRequested && IsStreaming)
                     {
                         var result = await webSocket.ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken);
                         if (result.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)

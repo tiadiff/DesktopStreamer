@@ -121,13 +121,58 @@
                 .catch(err => console.error('Service Worker registration failed', err));
         }
 
+        const unmuteBtn = document.getElementById('unmuteBtn');
+        const overlayText = document.querySelector('#overlay p');
+        let isStreamActive = false;
+
+        function checkStreamStatus() {
+            fetch('/status')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.isStreaming && !isStreamActive) {
+                        isStreamActive = true;
+                        overlayText.innerText = "Ready to receive video and audio";
+                        unmuteBtn.style.display = 'block';
+                        // Restart image load
+                        document.getElementById('stream').src = '/stream?t=' + new Date().getTime();
+                    } else if (!data.isStreaming && isStreamActive) {
+                        isStreamActive = false;
+                        overlayText.innerText = "Stream is inactive. Please start it on your PC.";
+                        unmuteBtn.style.display = 'none';
+                        document.getElementById('overlay').style.display = 'flex';
+                        document.getElementById('overlay').style.opacity = '1';
+                        // Close WS if open
+                        if (ws) ws.close();
+                    }
+                })
+                .catch(err => {
+                    isStreamActive = false;
+                    overlayText.innerText = "Cannot connect to PC. Ensure app is open.";
+                    unmuteBtn.style.display = 'none';
+                    document.getElementById('overlay').style.display = 'flex';
+                    document.getElementById('overlay').style.opacity = '1';
+                })
+                .finally(() => {
+                    setTimeout(checkStreamStatus, 2000);
+                });
+        }
+
+        // Initial fetch
+        overlayText.innerText = "Connecting to PC...";
+        unmuteBtn.style.display = 'none';
+        checkStreamStatus();
+
         function handleError() {
-            document.getElementById('loading').style.display = 'block';
-            document.getElementById('loading').innerText = 'Stream disconnected. Retrying...';
-            setTimeout(() => {
-                const img = document.getElementById('stream');
-                img.src = '/stream?t=' + new Date().getTime();
-            }, 2000);
+            if (isStreamActive) {
+                document.getElementById('loading').style.display = 'block';
+                document.getElementById('loading').innerText = 'Stream disconnected. Retrying...';
+                setTimeout(() => {
+                    const img = document.getElementById('stream');
+                    img.src = '/stream?t=' + new Date().getTime();
+                }, 2000);
+            } else {
+                document.getElementById('loading').style.display = 'none';
+            }
         }
 
         // --- Audio Streaming via WebSocket & Web Audio API ---
