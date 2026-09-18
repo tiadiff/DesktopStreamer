@@ -33,7 +33,8 @@ public partial class MainWindow : Window
             StatusText.Text = "Starting server...";
             await _webServer.StartAsync();
             StatusText.Text = "Server ready. Stream is inactive.";
-            InstructionsText.Text = $"Open this URL on your iPhone:\nhttp://{_webServer.LocalIpAddress}:{_webServer.Port}";
+            string hostName = Environment.MachineName.ToLower() + ".local";
+            InstructionsText.Text = $"Open this URL on your iPhone (Recommended for Home Screen):\nhttp://{hostName}:{_webServer.Port}\n\nFallback IP URL:\nhttp://{_webServer.LocalIpAddress}:{_webServer.Port}";
         }
         catch (Exception ex)
         {
