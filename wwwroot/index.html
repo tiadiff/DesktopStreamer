@@ -109,8 +109,7 @@
     </div>
 
     <div id="streamContainer">
-        <!-- Using a random query parameter to prevent caching -->
-        <img id="stream" src="/stream?t=1" onload="document.getElementById('loading').style.display='none';" onerror="handleError()" alt="Desktop Stream">
+        <img id="stream" alt="Desktop Stream">
     </div>
 
     <script>
@@ -133,8 +132,8 @@
                         isStreamActive = true;
                         overlayText.innerText = "Ready to receive video and audio";
                         unmuteBtn.style.display = 'block';
-                        // Restart image load
-                        document.getElementById('stream').src = '/stream?t=' + new Date().getTime();
+                        // Start video WebSocket
+                        connectVideoWebSocket();
                     } else if (!data.isStreaming && isStreamActive) {
                         isStreamActive = false;
                         overlayText.innerText = "Stream is inactive. Please start it on your PC.";
@@ -143,6 +142,8 @@
                         document.getElementById('overlay').style.opacity = '1';
                         // Close WS if open
                         if (ws) ws.close();
+                        if (videoWs) videoWs.close();
+                        document.getElementById('stream').removeAttribute('src');
                     }
                 })
                 .catch(err => {
@@ -162,17 +163,53 @@
         unmuteBtn.style.display = 'none';
         checkStreamStatus();
 
-        function handleError() {
-            if (isStreamActive) {
-                document.getElementById('loading').style.display = 'block';
-                document.getElementById('loading').innerText = 'Stream disconnected. Retrying...';
-                setTimeout(() => {
-                    const img = document.getElementById('stream');
-                    img.src = '/stream?t=' + new Date().getTime();
-                }, 2000);
-            } else {
+        // --- Video Streaming via WebSocket ---
+        let videoWs = null;
+        let currentBlobUrl = null;
+
+        function connectVideoWebSocket() {
+            if (videoWs && videoWs.readyState === WebSocket.OPEN) return;
+            
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/videostream`;
+            videoWs = new WebSocket(wsUrl);
+            videoWs.binaryType = 'blob';
+
+            videoWs.onopen = () => {
                 document.getElementById('loading').style.display = 'none';
-            }
+            };
+
+            videoWs.onmessage = (event) => {
+                const img = document.getElementById('stream');
+                
+                // Create a new URL for the blob
+                const newBlobUrl = URL.createObjectURL(event.data);
+                
+                // Clean up memory after image loads
+                img.onload = () => {
+                    if (currentBlobUrl) {
+                        URL.revokeObjectURL(currentBlobUrl);
+                    }
+                    currentBlobUrl = newBlobUrl;
+                    img.onload = null;
+                };
+                
+                img.src = newBlobUrl;
+            };
+
+            videoWs.onclose = () => {
+                if (isStreamActive) {
+                    document.getElementById('loading').style.display = 'block';
+                    document.getElementById('loading').innerText = 'Stream disconnected. Retrying...';
+                    setTimeout(connectVideoWebSocket, 2000);
+                }
+            };
+            
+            videoWs.onerror = () => {
+                if (videoWs.readyState !== WebSocket.CLOSED) {
+                    videoWs.close();
+                }
+            };
         }
 
         // --- Audio Streaming via WebSocket & Web Audio API ---
@@ -238,7 +275,7 @@
                 source.buffer = audioBuffer;
                 source.connect(audioCtx.destination);
                 
-                if (nextStartTime < audioCtx.currentTime) {
+                if (nextStartTime < audioCtx.currentTime || nextStartTime > audioCtx.currentTime + 0.5) {
                     nextStartTime = audioCtx.currentTime + 0.05;
                 }
                 

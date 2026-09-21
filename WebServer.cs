@@ -20,7 +20,27 @@ public class WebServer
     public string LocalIpAddress { get; private set; } = "127.0.0.1";
     public int Port { get; private set; } = 5000;
 
-    public bool IsStreaming { get; set; } = false;
+    private bool _isStreaming = false;
+    public bool IsStreaming 
+    { 
+        get => _isStreaming; 
+        set 
+        {
+            _isStreaming = value;
+            if (_app != null)
+            {
+                var captureService = _app.Services.GetService<ScreenCaptureService>();
+                if (value)
+                {
+                    captureService?.Start();
+                }
+                else
+                {
+                    captureService?.Stop();
+                }
+            }
+        } 
+    }
 
     public async Task StartAsync()
     {
@@ -57,42 +77,65 @@ public class WebServer
             return Results.Ok(new { isStreaming = IsStreaming });
         });
 
-        _app.MapGet("/stream", async (HttpContext context, ScreenCaptureService captureService) =>
+        _app.MapGet("/videostream", async (HttpContext context, ScreenCaptureService captureService) =>
         {
             if (!IsStreaming)
             {
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                await context.Response.WriteAsync("Stream is inactive.");
                 return;
             }
 
-            context.Response.Headers.Append("Content-Type", "multipart/x-mixed-replace; boundary=frame");
+            if (!context.WebSockets.IsWebSocketRequest)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                return;
+            }
+
+            using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
             var cancellationToken = context.RequestAborted;
 
-            while (!cancellationToken.IsCancellationRequested && IsStreaming)
+            var sw = new System.Diagnostics.Stopwatch();
+            byte[]? lastSentFrame = null;
+            
+            while (webSocket.State == System.Net.WebSockets.WebSocketState.Open && !cancellationToken.IsCancellationRequested && IsStreaming)
             {
+                sw.Restart();
+                var frameInfo = captureService.GetLatestFrame();
+                byte[] imageBytes = frameInfo.Buffer;
+                int imageLength = frameInfo.Length;
+
+                if (imageBytes == null || imageLength == 0 || imageBytes == lastSentFrame)
+                {
+                    try
+                    {
+                        await Task.Delay(5, cancellationToken);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        break;
+                    }
+                    continue;
+                }
+                lastSentFrame = imageBytes;
+
                 try
                 {
-                    var imageBytes = captureService.CaptureScreen();
-                    
-                    var header = $"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {imageBytes.Length}\r\n\r\n";
-                    var headerBytes = System.Text.Encoding.UTF8.GetBytes(header);
-                    
-                    await context.Response.Body.WriteAsync(headerBytes, cancellationToken);
-                    await context.Response.Body.WriteAsync(imageBytes, cancellationToken);
-                    await context.Response.Body.WriteAsync(System.Text.Encoding.UTF8.GetBytes("\r\n"), cancellationToken);
-                    await context.Response.Body.FlushAsync(cancellationToken);
+                    await webSocket.SendAsync(imageBytes.AsMemory(0, imageLength), System.Net.WebSockets.WebSocketMessageType.Binary, true, cancellationToken);
 
-                    // Cap framerate at roughly 30 fps
-                    await Task.Delay(33, cancellationToken);
+                    // Cap framerate at roughly 30 fps (33ms per frame)
+                    var elapsed = sw.ElapsedMilliseconds;
+                    var delay = 33 - (int)elapsed;
+                    if (delay > 0)
+                    {
+                        await Task.Delay(delay, cancellationToken);
+                    }
+                    else
+                    {
+                        await Task.Yield();
+                    }
                 }
-                catch (TaskCanceledException)
+                catch
                 {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("Stream error: " + ex.Message);
                     break;
                 }
             }
@@ -111,6 +154,8 @@ public class WebServer
                 using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
                 var cancellationToken = context.RequestAborted;
                 
+                audioService.Start();
+
                 // First, send the format info (SampleRate, Channels) as JSON string
                 var formatJson = $"{{\"sampleRate\": {audioService.SampleRate}, \"channels\": {audioService.Channels}, \"bitsPerSample\": {audioService.BitsPerSample}, \"encoding\": \"{audioService.Encoding}\"}}";
                 var formatBytes = System.Text.Encoding.UTF8.GetBytes(formatJson);
@@ -133,7 +178,6 @@ public class WebServer
                 }
 
                 audioService.AudioDataAvailable += OnAudioDataAvailable;
-                audioService.Start();
 
                 try
                 {
