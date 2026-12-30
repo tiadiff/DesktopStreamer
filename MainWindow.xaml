@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:DesktopStreamer"
         mc:Ignorable="d"
-        Title="Desktop Streamer" Height="250" Width="400" WindowStartupLocation="CenterScreen">
+        Title="Desktop Streamer" SizeToContent="WidthAndHeight" MinHeight="250" MinWidth="400" WindowStartupLocation="CenterScreen">
     <StackPanel Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center">
         <TextBlock x:Name="StatusText" Text="Streamer is stopped." FontSize="16" HorizontalAlignment="Center" Margin="0,0,0,20"/>
         

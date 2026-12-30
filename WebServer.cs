@@ -48,6 +48,8 @@ public class WebServer
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
+            // The page is beside the program, whatever folder it is started from
+            ContentRootPath = AppContext.BaseDirectory,
             WebRootPath = "wwwroot"
         });
 

@@ -8,6 +8,7 @@
     <UseWPF>true</UseWPF>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
+    <Version>1.0.4</Version>
   </PropertyGroup>
 
   <ItemGroup>

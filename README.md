@@ -6,6 +6,8 @@
 
 A small Windows app that sends the screen and the sound of your PC to a browser on the same network. There is nothing to install on the phone or tablet: open the address that the app shows, and you see and hear the computer.
 
+<img src="docs/images/desktop-streamer-windows.png" width="442" alt="The window of Desktop Streamer: the button to start, the address to open on an iPhone and the one with the IP">
+
 **[Download](https://github.com/tiadiff/DesktopStreamer/releases/latest)** · [How to use it](#how-to-use-it) · [Good to know](#good-to-know) · [How it works](#how-it-works)
 
 ## Features
