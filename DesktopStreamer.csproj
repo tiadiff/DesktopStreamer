@@ -9,6 +9,9 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
     <Version>1.0.4</Version>
+    <Product>Desktop Streamer by tiadiff</Product>
+    <Authors>tiadiff</Authors>
+    <Company>tiadiff</Company>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,0 +1,70 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Check out the source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish and verify the unsigned Windows package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $target = Join-Path $env:RUNNER_TEMP 'desktop-streamer'
+          dotnet publish DesktopStreamer.csproj -c Release -r win-x64 --self-contained false `
+            -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false `
+            -p:DebugType=None -p:DebugSymbols=false -o $target
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          Copy-Item -LiteralPath LICENSE -Destination $target
+          $project = [xml](Get-Content -LiteralPath DesktopStreamer.csproj -Raw)
+          $version = $project.Project.PropertyGroup.Version
+          $required = @(
+            'DesktopStreamer.exe', 'DesktopStreamer.dll', 'DesktopStreamer.runtimeconfig.json',
+            'DesktopStreamer.deps.json', 'wwwroot/index.html', 'wwwroot/sw.js', 'LICENSE'
+          )
+          foreach ($relative in $required) {
+            $file = Join-Path $target $relative
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "Missing package file: $relative"
+            }
+          }
+          foreach ($binary in 'DesktopStreamer.exe', 'DesktopStreamer.dll') {
+            $info = (Get-Item -LiteralPath (Join-Path $target $binary)).VersionInfo
+            if ($info.ProductName -ne 'Desktop Streamer by tiadiff' -or $info.ProductVersion -ne $version) {
+              throw "Unexpected product or version for $binary : $($info.ProductName) $($info.ProductVersion)"
+            }
+            Write-Host "$binary : $($info.ProductName) $($info.ProductVersion)"
+          }
+
+      - name: Save the unsigned build for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DesktopStreamer-win-x64-unsigned
+          path: ${{ runner.temp }}/desktop-streamer/
+          if-no-files-found: error
+          retention-days: 7

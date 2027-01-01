@@ -8,7 +8,7 @@ A small Windows app that sends the screen and the sound of your PC to a browser 
 
 <img src="docs/images/desktop-streamer-windows.png" width="442" alt="The window of Desktop Streamer: the button to start, the address to open on an iPhone and the one with the IP">
 
-**[Download](https://github.com/tiadiff/DesktopStreamer/releases/latest)** · [How to use it](#how-to-use-it) · [Good to know](#good-to-know) · [How it works](#how-it-works)
+**[Download](https://github.com/tiadiff/DesktopStreamer/releases/latest)** · [How to use it](#how-to-use-it) · [Good to know](#good-to-know) · [How it works](#how-it-works) · [Code signing policy](#code-signing-policy) · [Privacy policy](PRIVACY.md)
 
 ## Features
 
@@ -48,6 +48,18 @@ dotnet run -c Release
 ```
 
 Written in C# with WPF, ASP.NET Core and [NAudio](https://github.com/naudio/NAudio).
+
+## Code signing policy
+
+**Current status: preparation only.** Desktop Streamer by tiadiff is preparing an application to the [SignPath Foundation](https://signpath.org/). No approval or SignPath signature is claimed for the existing releases. The [Windows build](.github/workflows/windows.yml) produces an unsigned test package, not a public release.
+
+If the project is accepted, the following policy will apply:
+
+- Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+- Author, committer and reviewer: [tiadiff](https://github.com/tiadiff). Changes from other contributors must be reviewed before merging.
+- Release approver: [tiadiff](https://github.com/tiadiff). Each signing request requires manual approval. Anyone with signing or repository write access must use multi-factor authentication.
+- Only project binaries built from this repository on GitHub-hosted runners may be submitted. Third-party libraries are not signed with the project's certificate.
+- See the [Privacy policy](PRIVACY.md) for details on screen sharing, system audio and how to stop capture.
 
 ## Contributing
 
